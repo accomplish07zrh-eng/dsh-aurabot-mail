@@ -1,11 +1,19 @@
 const { Card, Btn } = ui
-const levels = ['', '1 · 只查列表', '2 · 可读正文', '3 · 可起草与回复', '4 · 面板确认后可发信']
+const levels = [
+  '',
+  '1 · 只查列表',
+  '2 · 可读正文',
+  '3 · 可起草与回复',
+  '4 · 面板确认后可发信',
+  '5 · Bot 自主发信',
+]
 const hints = [
   '',
   '仅返回主题、发件人、时间、大小和未读状态。',
   '增加正文和附件信息。读信保留未读状态。',
   '增加临时草稿，面板可预览和复制。发信关闭。',
   '增加发信。每封都要在这里核对并确认。',
+  '此 Bot 可以自行决定收件人和内容，直接发送邮件，无需你逐封确认。',
 ]
 const field = {
   width: '100%',
@@ -40,7 +48,7 @@ export default function MailPanel({ running, accounts = [] }) {
   if (!running) return <div className="ab-note">启用邮箱连接器后即可绑定邮箱。</div>
   return (
     <>
-      <Card title="邮箱连接器" desc="每只 Bot 独立设置。仅 5 级主人私聊可用，管理员和群聊无权查信。">
+      <Card title="邮箱连接器" desc="每只 Bot 独立设置。仅主人私聊可查信。L5 额外允许 Bot 自主发信。">
         <div style={row}>
           <select
             aria-label="选择 Bot"
@@ -325,13 +333,17 @@ function Mailbox({ botKey, reload }) {
             {api && (
               <div style={stack}>
                 <div className="ab-note">
-                  提升读信或发信权限需重新授权。降低权限立即在本机生效，如需撤销云端旧授权，请到服务商账户设置操作。重新授权将清空草稿。
+                  首次开放读信或发信需重新授权，L4 切换 L5
+                  可直接应用。降低权限立即在本机生效，如需撤销云端旧授权，请到服务商账户设置操作。重新授权将清空草稿。
                 </div>
                 {oauthButtons}
               </div>
             )}
             {state.level !== form.level &&
-              (!api || form.level < state.level || (state.level === 2 && form.level === 3)) && (
+              (!api ||
+                form.level < state.level ||
+                (state.level === 2 && form.level === 3) ||
+                (state.level === 4 && form.level === 5)) && (
                 <div>
                   {button('应用权限', () => run('level', { level: form.level }, '权限已更新。'))}
                 </div>
@@ -369,8 +381,8 @@ function Mailbox({ botKey, reload }) {
                   </div>
                   <div style={row}>
                     {button('丢弃草稿', () => run('discard', { draftId: msg.id }))}
-                    {state.level === 4 &&
-                      form.level === 4 &&
+                    {state.level >= 4 &&
+                      form.level >= 4 &&
                       (confirm === msg.id ? (
                         <>
                           {button('确认发给 ' + msg.to, () =>

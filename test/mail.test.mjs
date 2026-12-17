@@ -63,7 +63,8 @@ test('QQ preset pins both endpoints and defaults to list only', () => {
   assert.deepEqual(c.imap, { host: 'imap.qq.com', port: 993 })
   assert.deepEqual(c.smtp, { host: 'smtp.qq.com', port: 465 })
   assert.equal(c.level, 1)
-  assert.throws(() => configuration({ ...c, level: 5 }))
+  assert.equal(configuration({ ...c, level: 5 }).level, 5)
+  assert.throws(() => configuration({ ...c, level: 6 }))
   assert.throws(() => configuration({ ...c, email: 'a@b.com\r\nCc:b@c.com' }))
 })
 test('TLS mail and AuraBot permissions', async (t) => {
@@ -177,6 +178,91 @@ test('TLS mail and AuraBot permissions', async (t) => {
     assert.equal(f.sent[0].user, 'alice@example.org')
     assert.match(f.sent[0].body, /In-Reply-To: <demo@example.org>/i)
     assert.equal((await post(a, 'send', request)).ok, false)
+  })
+  await t.test('L5 delivers new mail and replies without approval, L4 does not', async () => {
+    assert.equal(tools(one).length, 3)
+    const before = f.sent.length
+    assert.equal((await post(a, 'level', { level: 5 })).level, 5)
+    const direct = tools(one).find((t) => t.name === 'mail_send')
+    assert.match(toolSummary({ tools: [direct.name] }), /无需确认/)
+    assert.equal((await direct.execute({ ...compose, botKey: b })).ok, true)
+    assert.equal(f.sent[before].user, 'alice@example.org')
+    assert.equal(f.sent[before].to, compose.to)
+    assert.equal((await post(a, 'state')).pending, undefined)
+    assert.ok((await direct.execute({ replyToId: '71:9', text: '收到。' })).ok)
+    assert.equal(f.sent[before + 1].to, 'reply@example.org')
+    assert.equal((await direct.execute({ ...compose, replyToId: '71:9' })).ok, false)
+    assert.equal((await direct.execute({ ...compose, to: 'bad@a.com,other@b.com' })).ok, false)
+    assert.equal(
+      tools(two).some((t) => t.name === 'mail_send'),
+      false,
+    )
+    ctx.owner = false
+    assert.equal((await direct.execute(compose)).ok, false)
+    ctx.owner = true
+    one.selfId = 'switch'
+    assert.equal((await direct.execute(compose)).ok, false)
+    one.selfId = '123'
+    assert.equal(f.sent.length, before + 2)
+  })
+  await t.test(
+    'bot-only turns expose only direct send and check scope, owner room and noTools',
+    async () => {
+      const w = where(one)
+      const background = {
+        sessionId: 'sys',
+        session: { bot: { ...one }, authority: 0, participantRanks: [], platformTurn: false },
+        actors: () => [],
+        chat: { kind: 'system', chatId: 'system:test#qq/same', noTools: false },
+      }
+      const [send] = ctx.tools(background)
+      assert.deepEqual(
+        ctx.tools(background).map((t) => t.name),
+        ['mail_send'],
+      )
+      const before = f.sent.length
+      assert.equal((await send.execute({ replyToId: '71:9', text: 'private' })).ok, false)
+      assert.ok((await send.execute(compose)).ok)
+      for (const patch of [
+        { noTools: true },
+        { roomTarget: w.target },
+        { chatId: 'system:test#other/same' },
+      ])
+        assert.deepEqual(ctx.tools({ ...background, chat: { ...background.chat, ...patch } }), [])
+      assert.deepEqual(ctx.tools({ ...w, target: { ...w.target, type: 'group' } }), [])
+      assert.deepEqual(ctx.tools({ ...w, session: { ...w.session, authority: 4 } }), [])
+      const proactive = {
+        ...background,
+        target: w.target,
+        chat: { kind: 'private' },
+        session: { ...background.session, platformTurn: true },
+      }
+      assert.deepEqual(
+        ctx.tools(proactive).map((t) => t.name),
+        ['mail_send'],
+      )
+      assert.ok((await ctx.tools(proactive)[0].execute(compose)).ok)
+      ctx.owner = false
+      assert.deepEqual(ctx.tools(proactive), [])
+      ctx.owner = true
+      assert.equal(f.sent.length, before + 2)
+      await post(a, 'level', { level: 4 })
+      assert.deepEqual(ctx.tools(background), [])
+      assert.deepEqual(ctx.tools(proactive), [])
+      assert.equal((await send.execute(compose)).ok, false)
+    },
+  )
+  await t.test('downgrade while looking up the original stops L5 before submission', async () => {
+    await post(a, 'level', { level: 5 })
+    const direct = tools(one)[3],
+      before = f.sent.length
+    f.delay = 200
+    const pending = direct.execute({ replyToId: '71:9', text: 'cancel' })
+    await new Promise((r) => setTimeout(r, 60))
+    await post(a, 'level', { level: 4 })
+    f.delay = 0
+    assert.equal((await pending).ok, false)
+    assert.equal(f.sent.length, before)
   })
   await t.test('downgrade cancels ongoing read and removes draft and stale tools', async () => {
     const old = tools(one)
@@ -345,6 +431,20 @@ for (const provider of ['gmail', 'microsoft'])
     assert.ok((await post('send', { draftId: pending.id, confirm: true })).ok)
     assert.equal(sent.length, 1)
     assert.match(sent[0], /To: sam@example.org/)
+    assert.equal(tools.length, 3)
+    assert.equal((await post('level', { level: 5 })).level, 5)
+    const send = h.tools(one)[3]
+    assert.ok((await send.execute({ to: 'person@example.org', subject: 'Test', text: 'Direct' })).ok)
+    assert.equal(sent.length, 2)
+    assert.match(sent[1], /To: person@example.org/)
+    assert.equal((await post('level', { level: 4 })).level, 4)
+    assert.equal(
+      (await send.execute({ to: 'other@example.org', subject: 'Test', text: 'Denied' })).ok,
+      false,
+    )
+    assert.equal(sent.length, 2)
+    assert.match(await connect(5), /send/i)
+    assert.equal(h.tools(one).length, 4)
     assert.equal((await post('level', { level: 1 })).level, 1)
     assert.equal((await tools[1].execute({ id: 'abcd' })).ok, false)
     assert.equal(h.tools(one).length, 1)

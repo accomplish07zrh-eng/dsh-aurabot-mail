@@ -25,7 +25,7 @@ export function address(value) {
   return parts[0] + '@' + parts[1].toLowerCase()
 }
 export function level(n) {
-  if (![1, 2, 3, 4].includes(n)) fail('请选择邮箱权限。')
+  if (![1, 2, 3, 4, 5].includes(n)) fail('请选择邮箱权限。')
   return n
 }
 export function configuration(input) {
@@ -198,7 +198,7 @@ export async function draft(config, signal, { to, subject, text, replyToId }, or
     expires: Date.now() + 15 * 60 * 1000,
   }
 }
-// Authenticate over implicit TLS. Only the panel can supply a reviewed server-side draft.
+// Authenticate over implicit TLS. Recheck the originating capability immediately before SMTP submission.
 export async function smtp(config, signal, message, check) {
   signal.throwIfAborted()
   const client = new SMTPConnection({ ...opts, ...config.smtp, name: 'localhost' })
@@ -250,5 +250,5 @@ export async function smtp(config, signal, message, check) {
 }
 export async function verify(config, signal) {
   await inbox(config, signal)
-  if (config.level === 4) await smtp(config, signal)
+  if (config.level >= 4) await smtp(config, signal)
 }

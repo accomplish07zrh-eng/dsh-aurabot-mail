@@ -8,7 +8,7 @@ const graph = 'https://graph.microsoft.com/v1.0/me'
 export const isApi = (c) => c?.provider === 'gmail' || c?.provider === 'microsoft'
 export function scopes(c) {
   const read = level(c.level) > 1,
-    send = c.level === 4
+    send = c.level >= 4
   if (c.provider === 'gmail')
     return [read ? 'readonly' : 'metadata', ...(send ? ['send'] : [])].map(
       (s) => 'https://www.googleapis.com/auth/gmail.' + s,
@@ -192,7 +192,7 @@ export function api(c, signal, persist) {
     const google = c.provider === 'gmail'
     const headers = { Authorization: 'Bearer ' + c.access }
     if (body) {
-      if (!check() || c.level !== 4) fail('草稿已过期或权限已变更。')
+      if (!check() || ![4, 5].includes(c.level)) fail('草稿已过期或权限已变更。')
       headers['content-type'] = google ? 'application/json' : 'text/plain'
     }
     return request(
