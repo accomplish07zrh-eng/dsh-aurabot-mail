@@ -1,0 +1,10 @@
+{
+  "@accomplish07zrh-eng/mail": {
+    "version": "1.0.0",
+    "artifact": {
+      "url": "https://github.com/accomplish07zrh-eng/dsh-aurabot-mail/releases/download/mail-v1.0.0/mail-v1.0.0.zip",
+      "sha256": "2075db41e16b8a69d21bc54c3967cbf890297d181a35e019e96a0267e934b96e",
+      "size": 745588
+    }
+  }
+}

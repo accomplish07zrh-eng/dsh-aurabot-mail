@@ -1,0 +1,24 @@
+{
+  "name": "@accomplish07zrh-eng/mail",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "accomplish07zrh-eng",
+  "description": "每只 Bot 独立绑定 Gmail、微软 Outlook、QQ 邮箱或其他 IMAP/SMTP 邮箱。主人私聊查未读、搜索和读信、起草邮件与回复，面板确认后发送。",
+  "main": "lib/index.js",
+  "aurabot": {
+    "displayName": "邮箱连接器",
+    "category": "tool",
+    "api": 3,
+    "platforms": [
+      "*"
+    ],
+    "capabilities": [
+      "network",
+      "filesystem"
+    ],
+    "minPluginVersion": "2.0.0-beta.48",
+    "panel": "./dist/panel.js"
+  }
+}
